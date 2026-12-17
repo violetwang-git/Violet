@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b4036"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>Noël · 法语自习室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#123d34;background:#faf8f1;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{width:min(90vw,510px);margin:clamp(32px,9vh,130px) auto}header{overflow:hidden;border-radius:28px 28px 0 0;background:#0b4036;color:#fffcf2;position:relative;padding:36px 28px 27px}small{letter-spacing:.21em;color:#f3d59a;font-size:.73rem}h1{font:italic 64px/1.1 Georgia,serif;margin:16px 0 3px}svg{position:absolute;right:3%;bottom:-1px;width:44%;max-height:85%}section{border:1px solid #dbe3da;border-top:0;border-radius:0 0 28px 28px;background:#fffefa;padding:26px}h2{margin:0;font-size:1.2rem}p{font-size:.94rem;color:#536b60}button{color:white;background:#a92940;border:0;border-radius:28px;padding:14px 22px;font:inherit;cursor:pointer;width:100%;margin:7px 0}button:hover{background:#8c1b32}button:disabled{opacity:.65}aside{font-size:.8rem;margin-top:16px;color:#54685e}#notice{margin:0;color:#972438}footer{text-align:center;font:italic 16px Georgia,serif;margin-top:23px;color:#647369}
+</style></head><body><main><header><small>FRANÇAIS　/　01</small><h1>Noël</h1>法语自习室
+<svg viewBox="0 0 180 180" aria-hidden="true"><g fill="#fff5db"><circle cx="137" cy="38" r="22" fill="#f4d48b"/><circle cx="48" cy="32" r="2"/><circle cx="31" cy="94" r="2"/><circle cx="120" cy="70" r="2"/><circle cx="16" cy="57" r="2"/><circle cx="156" cy="91" r="2"/><path d="M75 28l3 8 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="M75 50L44 96h14l-24 33h16l-26 36h101l-25-36h15L91 96h14z" fill="#74a583"/><path d="M0 184Q70 142 180 160v30" /><path fill="#bd3547" d="M111 118l27-20 26 20v43h-53z"/><path d="M104 120l34-27 32 27-4 4-28-22-30 22z"/><path fill="#ffd883" d="M121 128h12v14h-12zm21 0h12v14h-12z"/><path d="M75 51L45 96l21-9 11 5 9-6 18 10z"/></g></svg></header>
+<section><h2 id="title">打开你的复习资料</h2><p id="hint">首次使用，请选择已下载的 <b>Noel_Audio.html</b>。网页会在这台设备上保存一份，下次打开即可继续。</p><input id="picker" type="file" hidden><button id="pick">选择复习文件</button><p id="notice" role="status"></p><aside>课文和录音仅在本机读取。换设备或清除网站数据后，需要重新选择文件。</aside></section><footer>Bon courage !</footer></main>
+<script>
+const expected="b61b34563c9cd03e84f0880f7f0ba62ded23c119b671ae7739492af350a77678";
+const by=id=>document.getElementById(id);
+function storage(){return new Promise((resolve,reject)=>{
+ const job=indexedDB.open('noel-audio-local',1);
+ job.onupgradeneeded=()=>job.result.createObjectStore('files');
+ job.onsuccess=()=>resolve(job.result);job.onerror=()=>reject(job.error)
+})}
+async function cache(file){
+ const db=await storage();
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction('files',file?'readwrite':'readonly'),files=tx.objectStore('files');
+ const request=file?files.put(file,expected):files.get(expected);
+ tx.oncomplete=()=>resolve(request.result);tx.onabort=tx.onerror=()=>reject(tx.error)
+ })}finally{db.close()}
+}
+async function study(file,remember){
+ by('pick').disabled=true;by('notice').textContent='正在核对文件…';
+ try{
+ if(file.size!==49964736)throw Error('请选择完整的 Noel_Audio.html，旧版文件无法导入。');
+ const raw=await file.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),n=>n.toString(16).padStart(2,'0')).join('');
+ if(hash!==expected)throw Error('文件校验未通过，请重新下载 Noel_Audio.html。');
+ if(remember)try{await cache(new Blob([raw],{type:'text/html'}))}catch{by('notice').textContent='本次可用，下次需要重新选择文件。'}
+ const html=new TextDecoder().decode(raw);document.open();document.write(html);document.close()
+ }catch(e){by('notice').textContent=e.message;by('pick').disabled=false;by('picker').value=''}
+}
+by('pick').onclick=()=>by('picker').click();
+by('picker').onchange=event=>{const f=event.target.files[0];if(f)study(f,true)};
+cache().then(f=>{if(f&&!by('pick').disabled)study(f,false)}).catch(()=>{by('notice').textContent='浏览器未提供本地保存功能，每次打开需重新选择文件。'});
+</script></body></html>
