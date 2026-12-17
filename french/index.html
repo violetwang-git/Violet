@@ -8,13 +8,19 @@
  const status=document.getElementById('status'),form=document.getElementById('gate'),field=document.getElementById('secret');
  let key;
  const get=async path=>{
-  let response;
-  for(let i=0;i<3;i++){
-   try{response=await fetch(path);if(response.ok)break}catch{}
-   if(i<2)await new Promise(r=>setTimeout(r,500*(i+1)))
-  }
-  if(!response?.ok)throw Error('NET');
-  return new Uint8Array(await response.arrayBuffer())
+  const sources=[path,'https://raw.githubusercontent.com/violetwang-git/Violet/14fce937ac6541a2b62809cacc85ca55881dafa9/french/'+path,path+'?retry='+Date.now()];
+  const ctl=new AbortController();
+  const attempt=async (url,i)=>{
+   if(i)await new Promise(r=>{const t=setTimeout(r,i*3200);ctl.signal.addEventListener('abort',()=>{clearTimeout(t);r()},{once:true})});
+   if(ctl.signal.aborted)throw Error('stop');
+   const response=await fetch(url,{signal:ctl.signal,referrerPolicy:'no-referrer',credentials:'omit'});
+   if(!response.ok)throw Error('NET');
+   const data=new Uint8Array(await response.arrayBuffer());
+   if(data.length!==(path==='book9.bin'?207722:path==='s057.bin'?487694:655360))throw Error('NET');
+   return data
+  };
+  const timer=setTimeout(()=>ctl.abort(),18000);
+  try{return await Promise.any(sources.map(attempt))}finally{clearTimeout(timer);ctl.abort()}
  };
  const unseal=async(name,b)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:new TextEncoder().encode(name)},key,b.subarray(12)));
  async function openBook(code){
@@ -33,7 +39,7 @@
     }
     return cache.get(file)
    }
-   window.noelTrack=async n=>{
+   const loadTrack=async n=>{
     try{
      const list=files[n],buffers=await Promise.all(list.map(async([f,j,len])=>(await part(f)).subarray(j,j+len)));
      const packed=new Uint8Array(buffers.reduce((s,x)=>s+x.length,0));
@@ -41,9 +47,31 @@
      return await unseal(String(n),packed)
     }catch{throw Error('NET')}
    };
+   const ready=new Map();
+   window.noelTrack=n=>{
+    const id=String(n);
+    if(!ready.has(id)){
+     if(ready.size>=4)ready.delete(ready.keys().next().value);
+     ready.set(id,loadTrack(id).catch(e=>{ready.delete(id);for(const [f] of files[id])cache.delete(f);throw e}))
+    }
+    return ready.get(id)
+   };
+   window.noelTrack(5).catch(()=>{});
    document.getElementById('welcome').textContent=css;document.body.innerHTML=body;
-   const script=document.createElement('script');script.textContent=app;document.body.appendChild(script);
-   part(files[5][0][0]).catch(()=>{});
+   const script=document.createElement('script');script.textContent=app
+   .replace("const rec=await load5(n,token);if(token!==seq)return;",`
+    const hint=$('now').querySelector('small');
+    if(hint)hint.textContent='载入录音中…';
+    const rec=await load5(n,token);if(token!==seq)return;
+    if(hint)hint.textContent='教材原音 · 已加载';
+    if(ctx5.state!=='running'){ctx5.resume().catch(()=>{});if(ctx5.state!=='running')throw Error('A04')}
+   `)
+   .replace("src.start(0);timer=",`src.start(0);
+    setTimeout(()=>{if(token===seq&&node5===src&&ctx5.currentTime<=when5+.001){const stale=ctx5;fail('音频暂停 · 请再点播放');ctx5=null;stale.close().catch(()=>{})}},1600);
+    timer=`)
+   .replace("录音未载入，请检查连接后再试","下载超时，请重试或用离线版")
+   .replace("点播放键听整句","音频版 2 · 点播放键听整句");document.body.appendChild(script);
+
   }catch(err){status.textContent=err.name==='OperationError'?'访问码不匹配，请复制完整链接再试。':'课本加载失败，请检查连接并刷新。';form.hidden=false}
  }
  form.onsubmit=e=>{e.preventDefault();openBook(field.value.trim().split('#').pop())};
